@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+launcher/
+release/
+
+# Logs & caches
+*.log
+npm-debug.log*
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Environment
+.env
+.env.*

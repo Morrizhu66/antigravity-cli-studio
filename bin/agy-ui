@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+PROJECT_DIR="$(cd "$BIN_DIR/.." && pwd)"
+
+export PATH="$HOME/.nvm/versions/node/v22.22.0/bin:$HOME/.gemini/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+show_help() {
+  cat <<EOF
+Antigravity CLI Studio Launcher (agy-ui)
+
+Usage:
+  agy-ui [workspace-path]    Launch Antigravity CLI Studio (optionally opening workspace)
+  agy-ui --dev               Run in live Vite + Electron development mode
+  agy-ui --install           Install 'agy-ui' to ~/.local/bin and .app to /Applications (or ~/Applications)
+  agy-ui --help              Show this help message
+EOF
+}
+
+case "${1:-}" in
+  --help|-h)
+    show_help
+    exit 0
+    ;;
+  --dev)
+    cd "$PROJECT_DIR"
+    exec npm run dev
+    ;;
+  --install)
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$PROJECT_DIR/bin/agy-ui" "$HOME/.local/bin/agy-ui"
+    APP_SRC="$PROJECT_DIR/launcher/Antigravity CLI Studio.app"
+    if [ -w "/Applications" ]; then
+      APPS_DIR="/Applications"
+    else
+      APPS_DIR="$HOME/Applications"
+      mkdir -p "$APPS_DIR"
+    fi
+    APP_DST="$APPS_DIR/Antigravity CLI Studio.app"
+    if [ -d "$APP_SRC" ]; then
+      rm -rf "$APP_DST"
+      cp -R "$APP_SRC" "$APP_DST"
+      LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+      if [ -x "$LSREGISTER" ]; then
+        "$LSREGISTER" -f "$APP_DST" || true
+      fi
+    fi
+    echo "Installed:"
+    echo "  CLI: ~/.local/bin/agy-ui -> $PROJECT_DIR/bin/agy-ui"
+    echo "  App: $APP_DST"
+    exit 0
+    ;;
+esac
+
+TARGET_WS="${1:-}"
+if [ -n "$TARGET_WS" ] && [ -d "$TARGET_WS" ]; then
+  TARGET_WS="$(cd "$TARGET_WS" && pwd)"
+elif [ -n "$TARGET_WS" ]; then
+  echo "Warning: workspace path '$TARGET_WS' not found; opening default workspace." >&2
+  TARGET_WS=""
+fi
+
+ELECTRON_BIN="$PROJECT_DIR/node_modules/.bin/electron"
+MAIN_ENTRY="$PROJECT_DIR/dist-electron/main.cjs"
+
+if [ ! -f "$MAIN_ENTRY" ] || [ ! -d "$PROJECT_DIR/dist" ]; then
+  echo "Building Antigravity CLI Studio..."
+  (cd "$PROJECT_DIR" && npm run build)
+fi
+
+LOG_DIR="$HOME/.gemini/antigravity-cli-studio"
+mkdir -p "$LOG_DIR"
+
+if [ -n "$TARGET_WS" ]; then
+  nohup "$ELECTRON_BIN" "$MAIN_ENTRY" "$TARGET_WS" >> "$LOG_DIR/launcher.log" 2>&1 &
+else
+  nohup "$ELECTRON_BIN" "$MAIN_ENTRY" >> "$LOG_DIR/launcher.log" 2>&1 &
+fi
+disown || true
+echo "Antigravity CLI Studio launched."
